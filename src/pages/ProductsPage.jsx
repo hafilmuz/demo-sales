@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import {
-  CATEGORIES,
   STOCK_UNITS,
   formatMoney,
   formatQty,
@@ -12,19 +11,20 @@ import {
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([])
+  const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
 
   // Search & Filter states
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
 
-  // Modal & Form states
+  // Product Modal & Form states
   const [showModal, setShowModal] = useState(false)
   const [editingProduct, setEditingProduct] = useState(null)
   const [saving, setSaving] = useState(false)
 
   const [name, setName] = useState('')
-  const [category, setCategory] = useState(CATEGORIES[0])
+  const [category, setCategory] = useState('')
   const [stockUnit, setStockUnit] = useState('kg')
   const [priceUnit, setPriceUnit] = useState('kg')
   const [price, setPrice] = useState('')
@@ -32,24 +32,39 @@ export default function ProductsPage() {
   const [lowAlert, setLowAlert] = useState('2')
   const [code, setCode] = useState('')
 
-  // 1. Fetch all products from Supabase
-  async function fetchProducts() {
-    setLoading(true)
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .order('created_at', { ascending: false })
+  // Category Manager Modal states
+  const [showCatModal, setShowCatModal] = useState(false)
+  const [newCategory, setNewCategory] = useState('')
+  const [catSaving, setCatSaving] = useState(false)
 
-    if (error) {
-      alert('Failed to load products: ' + error.message)
+  // Fetch both products and categories in parallel
+  async function fetchData() {
+    setLoading(true)
+    const [prodRes, catRes] = await Promise.all([
+      supabase
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase.from('categories').select('*').order('name', { ascending: true }),
+    ])
+
+    if (prodRes.error) {
+      alert('Failed to load products: ' + prodRes.error.message)
     } else {
-      setProducts(data || [])
+      setProducts(prodRes.data || [])
     }
+
+    if (catRes.error) {
+      alert('Failed to load categories: ' + catRes.error.message)
+    } else {
+      setCategories(catRes.data || [])
+    }
+
     setLoading(false)
   }
 
   useEffect(() => {
-    fetchProducts()
+    fetchData()
   }, [])
 
   function handleStockUnitChange(newUnit) {
@@ -57,11 +72,10 @@ export default function ProductsPage() {
     setPriceUnit(newUnit)
   }
 
-  // Open modal in "Add" mode
   function openAddModal() {
     setEditingProduct(null)
     setName('')
-    setCategory(CATEGORIES[0])
+    setCategory(categories[0]?.name || 'Other')
     setStockUnit('kg')
     setPriceUnit('kg')
     setPrice('')
@@ -71,7 +85,6 @@ export default function ProductsPage() {
     setShowModal(true)
   }
 
-  // Open modal in "Edit" mode
   function openEditModal(product) {
     setEditingProduct(product)
     setName(product.name)
@@ -85,13 +98,11 @@ export default function ProductsPage() {
     setShowModal(true)
   }
 
-  // 2. Save (Insert OR Update)
   async function handleSaveProduct(e) {
     e.preventDefault()
     setSaving(true)
 
     if (editingProduct) {
-      // Update existing product (stock_base is managed in Inventory)
       const { error } = await supabase
         .from('products')
         .update({
@@ -111,7 +122,6 @@ export default function ProductsPage() {
         return
       }
     } else {
-      // Insert new product
       const { error } = await supabase.from('products').insert([
         {
           name: name.trim(),
@@ -133,10 +143,9 @@ export default function ProductsPage() {
     }
 
     setShowModal(false)
-    fetchProducts()
+    fetchData()
   }
 
-  // 3. Delete product
   async function handleDeleteProduct(product) {
     if (!window.confirm(`Delete "${product.name}"?`)) return
 
@@ -152,10 +161,59 @@ export default function ProductsPage() {
       return
     }
 
-    fetchProducts()
+    fetchData()
   }
 
-  // Derived filtered list (runs automatically when search/category/products change)
+  // Add a new category to Supabase
+  async function handleAddCategory(e) {
+    e.preventDefault()
+    const trimmed = newCategory.trim()
+    if (!trimmed) return
+
+    setCatSaving(true)
+    const { error } = await supabase
+      .from('categories')
+      .insert([{ name: trimmed }])
+
+    setCatSaving(false)
+
+    if (error) {
+      if (error.code === '23505') {
+        alert('This category already exists.')
+      } else {
+        alert('Error adding category: ' + error.message)
+      }
+      return
+    }
+
+    setNewCategory('')
+    fetchData()
+  }
+
+  // Delete a category from Supabase
+  async function handleDeleteCategory(cat) {
+    if (
+      !window.confirm(
+        `Delete category "${cat.name}"? Existing products will keep their current label until edited.`
+      )
+    ) {
+      return
+    }
+
+    const { error } = await supabase
+      .from('categories')
+      .delete()
+      .eq('id', cat.id)
+
+    if (error) {
+      alert('Error deleting category: ' + error.message)
+      return
+    }
+
+    if (categoryFilter === cat.name) setCategoryFilter('')
+    fetchData()
+  }
+
   const filteredProducts = products.filter((p) => {
     const q = search.toLowerCase()
     const matchesText =
@@ -165,7 +223,6 @@ export default function ProductsPage() {
     return matchesText && matchesCategory
   })
 
-  // When editing, only allow units from the same unit group (e.g. kg/g/mg)
   const availableStockUnits = editingProduct
     ? unitsFor(editingProduct.stock_unit)
     : STOCK_UNITS
@@ -179,34 +236,42 @@ export default function ProductsPage() {
             Product Catalogue
           </h2>
           <p className="text-sm text-stone-500">
-            Manage your shop items, prices, and units.
+            Manage your shop items, categories, prices, and units.
           </p>
         </div>
-        <button
-          onClick={openAddModal}
-          className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
-        >
-          + Add Product
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setShowCatModal(true)}
+            className="rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+          >
+            Manage Categories
+          </button>
+          <button
+            onClick={openAddModal}
+            className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
+          >
+            + Add Product
+          </button>
+        </div>
       </div>
 
       {/* Search & Category Filter */}
-      <div className="mb-4 flex flex-wrap gap-3">
+      <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search product name or code..."
-          className="w-full sm:flex-1 rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+          className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm sm:flex-1"
         />
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="w-full sm:w-auto rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+          className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm sm:w-auto"
         >
           <option value="">All categories</option>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
+          {categories.map((c) => (
+            <option key={c.id} value={c.name}>
+              {c.name}
             </option>
           ))}
         </select>
@@ -248,10 +313,10 @@ export default function ProductsPage() {
                       </div>
                     </td>
                     <td className="px-3 py-3 text-stone-600">{p.category}</td>
-                    <td className="px-3 py-3 font-medium">
+                    <td className="whitespace-nowrap px-3 py-3 font-medium">
                       {formatMoney(p.price)} / {p.price_unit}
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="whitespace-nowrap px-3 py-3">
                       <span
                         className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${
                           isLow
@@ -262,7 +327,7 @@ export default function ProductsPage() {
                         {formatQty(displayStock)} {p.stock_unit}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-right whitespace-nowrap">
+                    <td className="whitespace-nowrap px-3 py-3 text-right">
                       <button
                         onClick={() => openEditModal(p)}
                         className="mr-2 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
@@ -284,10 +349,10 @@ export default function ProductsPage() {
         </div>
       )}
 
-      {/* Add / Edit Modal */}
+      {/* Add / Edit Product Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-serif text-lg font-bold">
                 {editingProduct ? 'Edit Product' : 'Add Product'}
@@ -300,7 +365,10 @@ export default function ProductsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <form
+              onSubmit={handleSaveProduct}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+            >
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-semibold text-stone-600">
                   Product Name *
@@ -323,9 +391,13 @@ export default function ProductsPage() {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
                 >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                  {category &&
+                    !categories.some((c) => c.name === category) && (
+                      <option value={category}>{category}</option>
+                    )}
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -423,7 +495,7 @@ export default function ProductsPage() {
                 />
               </div>
 
-              <div className="sm:col-span-2 mt-3 flex justify-end gap-2">
+              <div className="mt-3 flex justify-end gap-2 sm:col-span-2">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
@@ -440,6 +512,74 @@ export default function ProductsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Categories Modal */}
+      {showCatModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-serif text-lg font-bold">Manage Categories</h3>
+              <button
+                onClick={() => setShowCatModal(false)}
+                className="rounded-lg px-2 py-1 text-stone-500 hover:bg-stone-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCategory} className="mb-4 flex gap-2">
+              <input
+                required
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                placeholder="New category name (e.g. Dry fruits)"
+                className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={catSaving}
+                className="rounded-xl bg-emerald-900 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {catSaving ? '...' : 'Add'}
+              </button>
+            </form>
+
+            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 px-3">
+              {categories.length === 0 ? (
+                <p className="py-6 text-center text-sm text-stone-500">
+                  No categories yet. Add one above.
+                </p>
+              ) : (
+                categories.map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="flex items-center justify-between py-2.5 text-sm"
+                  >
+                    <span className="font-medium text-stone-800">
+                      {cat.name}
+                    </span>
+                    <button
+                      onClick={() => handleDeleteCategory(cat)}
+                      className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <button
+                onClick={() => setShowCatModal(false)}
+                className="rounded-xl border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

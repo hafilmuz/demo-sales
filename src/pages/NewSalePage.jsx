@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import InvoiceModal from '../components/InvoiceModal'
 import {
-  CATEGORIES,
   FACTOR,
   formatMoney,
   formatQty,
@@ -12,6 +12,7 @@ import {
 
 export default function NewSalePage() {
   const [products, setProducts] = useState([])
+  const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
 
   // Search & filter
@@ -23,19 +24,26 @@ export default function NewSalePage() {
   const [paymentMethod, setPaymentMethod] = useState('Cash')
   const [saving, setSaving] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
+  const [lastSale, setLastSale] = useState(null)
+const [showInvoice, setShowInvoice] = useState(false)
 
   async function fetchProducts() {
     setLoading(true)
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .order('name', { ascending: true })
+    const [prodRes, catRes] = await Promise.all([
+      supabase.from('products').select('*').order('name', { ascending: true }),
+      supabase.from('categories').select('*').order('name', { ascending: true }),
+    ])
 
-    if (error) {
-      alert('Failed to load products: ' + error.message)
+    if (prodRes.error) {
+      alert('Failed to load products: ' + prodRes.error.message)
     } else {
-      setProducts(data || [])
+      setProducts(prodRes.data || [])
     }
+
+    if (!catRes.error) {
+      setCategories(catRes.data || [])
+    }
+
     setLoading(false)
   }
 
@@ -198,6 +206,7 @@ export default function NewSalePage() {
 
     setSaving(false)
     setCart([])
+    setLastSale({ ...saleRow, sale_items: itemsPayload })
     setSuccessMsg(
       `Sale ${receiptNo} completed! Total: ${formatMoney(roundedTotal)} (${paymentMethod})`
     )
@@ -233,15 +242,25 @@ export default function NewSalePage() {
       </div>
 
       {/* Success Banner */}
-      {successMsg && (
-        <div className="mb-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+     {successMsg && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           <span>✓ {successMsg}</span>
-          <button
-            onClick={() => setSuccessMsg('')}
-            className="text-xs text-emerald-700 underline"
-          >
-            Dismiss
-          </button>
+          <div className="flex items-center gap-3">
+            {lastSale && (
+              <button
+                onClick={() => setShowInvoice(true)}
+                className="rounded-lg bg-emerald-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                Print / Share A4 Invoice
+              </button>
+            )}
+            <button
+              onClick={() => setSuccessMsg('')}
+              className="text-xs text-emerald-700 underline"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
@@ -262,10 +281,10 @@ export default function NewSalePage() {
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm sm:w-auto"
             >
-              <option value="">All categories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+             <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -448,6 +467,9 @@ export default function NewSalePage() {
           </div>
         </div>
       </div>
+      {showInvoice && lastSale && (
+        <InvoiceModal sale={lastSale} onClose={() => setShowInvoice(false)} />
+      )}
     </div>
   )
 }

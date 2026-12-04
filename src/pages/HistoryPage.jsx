@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { formatMoney, formatQty } from '../lib/units'
+import InvoiceModal from '../components/InvoiceModal'
 
 export default function HistoryPage() {
   const [sales, setSales] = useState([])
@@ -11,6 +12,7 @@ export default function HistoryPage() {
 
   // Store only the selected sale ID so modal stays in sync after updates
   const [activeSaleId, setActiveSaleId] = useState(null)
+  const [invoiceSale, setInvoiceSale] = useState(null)
   const [processing, setProcessing] = useState(false)
 
   async function fetchSales() {
@@ -248,7 +250,13 @@ export default function HistoryPage() {
                   <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-emerald-900">
                     {formatMoney(sale.total)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
+                 <td className="whitespace-nowrap px-3 py-3 text-right">
+                    <button
+                      onClick={() => setInvoiceSale(sale)}
+                      className="mr-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                    >
+                      Invoice
+                    </button>
                     <button
                       onClick={() => setActiveSaleId(sale.id)}
                       className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
@@ -341,6 +349,9 @@ export default function HistoryPage() {
             </div>
           </div>
         </div>
+      )}
+      {invoiceSale && (
+        <InvoiceModal sale={invoiceSale} onClose={() => setInvoiceSale(null)} />
       )}
     </div>
   )
