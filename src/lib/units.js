@@ -1,5 +1,7 @@
 export const CATEGORIES = [
-  'oudh'
+  'Rice',
+  'Juice',
+  'Biscuits'
 ]
 
 export const STOCK_UNITS = [
