@@ -1,17 +1,17 @@
-import { useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useState } from "react";
+import { Link, NavLink, Outlet } from "react-router-dom";
 
 const navItems = [
-  { to: '/admin', label: 'Dashboard', end: true },
-  { to: '/admin/products', label: 'Products' },
-  { to: '/admin/inventory', label: 'Inventory' },
-  { to: '/admin/sale', label: 'New Sale' },
-  { to: '/admin/history', label: 'Sales History' },
-  { to: '/admin/reports', label: 'Reports' },
-]
+  { to: "/admin", label: "Dashboard", end: true },
+  { to: "/admin/products", label: "Products" },
+  { to: "/admin/inventory", label: "Inventory" },
+  { to: "/admin/sale", label: "New Sale" },
+  { to: "/admin/history", label: "Sales History" },
+  { to: "/admin/reports", label: "Reports" },
+];
 
 export default function AdminLayout() {
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="flex min-h-screen bg-stone-100 text-stone-800">
@@ -26,13 +26,13 @@ export default function AdminLayout() {
       {/* Sidebar (Slide-in drawer on mobile, fixed sidebar on desktop) */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col bg-emerald-950 p-5 text-white transition-transform duration-200 md:static md:w-60 md:translate-x-0 ${
-          menuOpen ? 'translate-x-0' : '-translate-x-full'
+          menuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="mb-8 flex items-start justify-between px-2">
           <div>
             <h1 className="font-serif text-xl font-bold tracking-wide">
-              MALIYEKKAL
+              ShopFlow
             </h1>
             <p className="mt-1 text-[10px] tracking-widest text-emerald-300">
               SPICES &amp; CONDIMENTS
@@ -57,8 +57,8 @@ export default function AdminLayout() {
               className={({ isActive }) =>
                 `rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                   isActive
-                    ? 'bg-white/15 text-white'
-                    : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                    ? "bg-white/15 text-white"
+                    : "text-emerald-100/80 hover:bg-white/10 hover:text-white"
                 }`
               }
             >
@@ -94,7 +94,7 @@ export default function AdminLayout() {
                 ADMIN PANEL
               </p>
               <p className="font-serif text-base font-bold text-stone-900 md:hidden">
-                MALIYEKKAL
+                ShopFlow
               </p>
             </div>
           </div>
@@ -112,5 +112,5 @@ export default function AdminLayout() {
         </main>
       </div>
     </div>
-  )
+  );
 }

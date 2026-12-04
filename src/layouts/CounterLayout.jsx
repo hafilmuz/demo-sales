@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Outlet } from "react-router-dom";
 
 export default function CounterLayout() {
   return (
@@ -6,7 +6,7 @@ export default function CounterLayout() {
       <header className="flex items-center justify-between gap-2 bg-emerald-950 px-4 py-3 text-white sm:px-6 sm:py-4">
         <div className="flex items-center gap-2.5">
           <span className="font-serif text-base font-bold tracking-wide sm:text-lg">
-            MALIYEKKAL
+            ShopFlow
           </span>
           <span className="hidden rounded-full bg-emerald-800 px-2.5 py-0.5 text-xs text-emerald-100 sm:inline-block">
             Quick Billing Counter
@@ -24,5 +24,5 @@ export default function CounterLayout() {
         <Outlet />
       </main>
     </div>
-  )
+  );
 }

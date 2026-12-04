@@ -1,114 +1,126 @@
-import { useEffect, useState } from 'react'
-import jsPDF from 'jspdf'
-import autoTable from 'jspdf-autotable'
-import { supabase } from '../lib/supabase'
-import { formatMoney, formatQty } from '../lib/units'
+import { useEffect, useState } from "react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import { supabase } from "../lib/supabase";
+import { formatMoney, formatQty } from "../lib/units";
 
 export default function ReportsPage() {
-  const todayKey = new Date().toLocaleDateString('en-CA')
+  const todayKey = new Date().toLocaleDateString("en-CA");
 
-  const [sales, setSales] = useState([])
-  const [productCount, setProductCount] = useState(0)
-  const [selectedDate, setSelectedDate] = useState(todayKey)
-  const [loading, setLoading] = useState(true)
+  const [sales, setSales] = useState([]);
+  const [productCount, setProductCount] = useState(0);
+  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadReportData() {
-      setLoading(true)
+      setLoading(true);
       const [salesRes, productsRes] = await Promise.all([
         supabase
-          .from('sales')
-          .select('*, sale_items(*)')
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('products')
-          .select('id', { count: 'exact', head: true }),
-      ])
+          .from("sales")
+          .select("*, sale_items(*)")
+          .order("created_at", { ascending: false }),
+        supabase.from("products").select("id", { count: "exact", head: true }),
+      ]);
 
       if (salesRes.error) {
-        alert('Failed to load sales: ' + salesRes.error.message)
+        alert("Failed to load sales: " + salesRes.error.message);
       } else {
-        setSales(salesRes.data || [])
+        setSales(salesRes.data || []);
       }
 
       if (!productsRes.error) {
-        setProductCount(productsRes.count || 0)
+        setProductCount(productsRes.count || 0);
       }
 
-      setLoading(false)
+      setLoading(false);
     }
 
-    loadReportData()
-  }, [])
+    loadReportData();
+  }, []);
 
   // Filter sales by selectedDate (or show all if selectedDate is empty)
   const filteredSales = sales.filter((s) => {
-    if (!selectedDate) return true
-    const localDate = new Date(s.created_at).toLocaleDateString('en-CA')
-    return localDate === selectedDate
-  })
+    if (!selectedDate) return true;
+    const localDate = new Date(s.created_at).toLocaleDateString("en-CA");
+    return localDate === selectedDate;
+  });
 
   // Flatten bills into one-by-one item rows
   const itemRows = filteredSales.flatMap((sale) =>
     (sale.sale_items || []).map((item) => ({
       id: item.id,
       saleId: sale.receipt_no,
-      dateTime: new Date(sale.created_at).toLocaleString('en-IN'),
+      dateTime: new Date(sale.created_at).toLocaleString("en-IN"),
       product: item.product_name,
       qtyText: `${formatQty(item.qty)} ${item.unit}`,
       unitPrice: Number(item.unit_price || 0),
       priceUnit: item.price_unit,
       lineTotal: Number(item.line_total || 0),
       payment: sale.payment_method,
-    }))
-  )
+    })),
+  );
 
   const totalRevenue = filteredSales.reduce(
     (sum, s) => sum + Number(s.total || 0),
-    0
-  )
+    0,
+  );
 
   // Last 7 days bar chart data
   const last7Days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() - 6 + i)
-    const key = d.toLocaleDateString('en-CA')
+    const d = new Date();
+    d.setDate(d.getDate() - 6 + i);
+    const key = d.toLocaleDateString("en-CA");
     const dayTotal = sales
-      .filter((s) => new Date(s.created_at).toLocaleDateString('en-CA') === key)
-      .reduce((sum, s) => sum + Number(s.total || 0), 0)
+      .filter((s) => new Date(s.created_at).toLocaleDateString("en-CA") === key)
+      .reduce((sum, s) => sum + Number(s.total || 0), 0);
 
     return {
       key,
-      label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      label: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
       value: dayTotal,
-    }
-  })
-  const maxDayValue = Math.max(1, ...last7Days.map((d) => d.value))
+    };
+  });
+  const maxDayValue = Math.max(1, ...last7Days.map((d) => d.value));
 
   // Export PDF
   function handleExportPDF() {
     if (itemRows.length === 0) {
-      alert('No sales items to export for this date.')
-      return
+      alert("No sales items to export for this date.");
+      return;
     }
 
-    const doc = new jsPDF()
-    const dateLabel = selectedDate || 'All Dates'
+    const doc = new jsPDF();
+    const dateLabel = selectedDate || "All Dates";
 
     // Header
-    doc.setFontSize(16)
-    doc.text('MALIYEKKAL - Sales Report', 14, 18)
+    doc.setFontSize(16);
+    doc.text("ShopFlow - Sales Report", 14, 18);
 
-    doc.setFontSize(10)
-    doc.setTextColor(90)
-    doc.text(`Date: ${dateLabel}`, 14, 26)
-    doc.text(`Bills: ${filteredSales.length}   |   Items Sold: ${itemRows.length}`, 14, 32)
-    doc.text(`Grand Total: Rs. ${totalRevenue.toFixed(2)}`, 14, 38)
+    doc.setFontSize(10);
+    doc.setTextColor(90);
+    doc.text(`Date: ${dateLabel}`, 14, 26);
+    doc.text(
+      `Bills: ${filteredSales.length}   |   Items Sold: ${itemRows.length}`,
+      14,
+      32,
+    );
+    doc.text(`Grand Total: Rs. ${totalRevenue.toFixed(2)}`, 14, 38);
 
     // Note: We use "Rs." in PDF because standard PDF fonts don't support the ₹ symbol
     autoTable(doc, {
       startY: 45,
-      head: [['Date & Time', 'Sale ID', 'Product', 'Qty', 'Rate', 'Total (Rs.)', 'Pay']],
+      head: [
+        [
+          "Date & Time",
+          "Sale ID",
+          "Product",
+          "Qty",
+          "Rate",
+          "Total (Rs.)",
+          "Pay",
+        ],
+      ],
       body: itemRows.map((row) => [
         row.dateTime,
         row.saleId,
@@ -118,13 +130,19 @@ export default function ReportsPage() {
         row.lineTotal.toFixed(2),
         row.payment,
       ]),
-      foot: [['', '', '', '', 'Grand Total', `Rs. ${totalRevenue.toFixed(2)}`, '']],
+      foot: [
+        ["", "", "", "", "Grand Total", `Rs. ${totalRevenue.toFixed(2)}`, ""],
+      ],
       styles: { fontSize: 8.5, cellPadding: 2.5 },
       headStyles: { fillColor: [24, 59, 42] },
-      footStyles: { fillColor: [240, 244, 241], textColor: [20, 20, 20], fontStyle: 'bold' },
-    })
+      footStyles: {
+        fillColor: [240, 244, 241],
+        textColor: [20, 20, 20],
+        fontStyle: "bold",
+      },
+    });
 
-    doc.save(`maliyekkal-sales-${selectedDate || 'all'}.pdf`)
+    doc.save(`ShopFlow-sales-${selectedDate || "all"}.pdf`);
   }
 
   return (
@@ -161,18 +179,18 @@ export default function ReportsPage() {
           onClick={() => setSelectedDate(todayKey)}
           className={`rounded-xl border px-3.5 py-2 text-sm font-medium ${
             selectedDate === todayKey
-              ? 'border-emerald-800 bg-emerald-50 text-emerald-900'
-              : 'border-stone-300 text-stone-700 hover:bg-stone-100'
+              ? "border-emerald-800 bg-emerald-50 text-emerald-900"
+              : "border-stone-300 text-stone-700 hover:bg-stone-100"
           }`}
         >
           Today
         </button>
         <button
-          onClick={() => setSelectedDate('')}
+          onClick={() => setSelectedDate("")}
           className={`rounded-xl border px-3.5 py-2 text-sm font-medium ${
-            selectedDate === ''
-              ? 'border-emerald-800 bg-emerald-50 text-emerald-900'
-              : 'border-stone-300 text-stone-700 hover:bg-stone-100'
+            selectedDate === ""
+              ? "border-emerald-800 bg-emerald-50 text-emerald-900"
+              : "border-stone-300 text-stone-700 hover:bg-stone-100"
           }`}
         >
           All Dates
@@ -183,7 +201,7 @@ export default function ReportsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4">
           <p className="text-xs font-medium text-stone-500">
-            {selectedDate ? `Sales (${selectedDate})` : 'Total Sales (All)'}
+            {selectedDate ? `Sales (${selectedDate})` : "Total Sales (All)"}
           </p>
           <p className="mt-1 text-2xl font-extrabold text-emerald-900">
             {formatMoney(totalRevenue)}
@@ -229,7 +247,7 @@ export default function ReportsPage() {
           <p className="py-10 text-center text-stone-500">Loading report...</p>
         ) : itemRows.length === 0 ? (
           <div className="rounded-xl border border-dashed border-stone-200 py-10 text-center text-sm text-stone-500">
-            No sales recorded for {selectedDate || 'any date'}.
+            No sales recorded for {selectedDate || "any date"}.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -261,7 +279,9 @@ export default function ReportsPage() {
                     <td className="px-3 py-2.5 text-stone-600">
                       {formatMoney(row.unitPrice)} / {row.priceUnit}
                     </td>
-                    <td className="px-3 py-2.5 text-stone-600">{row.payment}</td>
+                    <td className="px-3 py-2.5 text-stone-600">
+                      {row.payment}
+                    </td>
                     <td className="px-3 py-2.5 text-right font-bold text-emerald-900">
                       {formatMoney(row.lineTotal)}
                     </td>
@@ -301,5 +321,5 @@ export default function ReportsPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
