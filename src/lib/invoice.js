@@ -5,9 +5,9 @@ import { formatQty } from './units'
 // Edit your shop details in this one place
 export const SHOP_INFO = {
   name: 'ShopFlow Store',
-  tagline: 'Quality Spices & Retail Provisions',
-  phone: '+91 98765 43210',
-  address: 'Main Market Road',
+  tagline: 'Quality Products & Retail Provisions',
+  phone: '+918111858488',
+  address: 'Kasargod',
 }
 
 // 1. Download A4 PDF Invoice
